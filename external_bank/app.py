@@ -13,7 +13,7 @@ class CorsMiddleware:
     def __call__(self, request):
         origins = {
             origin.strip()
-            for origin in os.environ.get(
+            for origin in os.environ.get( # controls which browser pages can submit upload requests to the simulator.
                 "BANK_CORS_ORIGINS",
                 "http://127.0.0.1:8000,http://localhost:8000",
             ).split(",")
@@ -49,7 +49,7 @@ KINDS = {"credit", "payment_plan"}
 LOCK = threading.Lock()  # enough for one simulator process
 
 
-def data_path(tenant, loan_type, kind):
+def data_path(tenant, loan_type, kind): # checks that the requested tenant, loan type, and file kind are valid.
     if tenant not in TENANTS or loan_type not in LOAN_TYPES or kind not in KINDS:
         return None
     root = Path(os.environ.get("BANK_DATA_DIR", "bank_data"))
@@ -110,11 +110,11 @@ def version(stat):
 
 
 @require_POST
-def upload(request, tenant, loan_type, kind):
+def upload(request, tenant, loan_type, kind): # Upload replaces the simulator’s current file. (not used at the moment)
     return save(request, tenant, loan_type, kind, append=False)
 
 
-@require_POST
+@require_POST # Update appends rows to an existing file, but only if the new CSV header matches the old one.
 def update(request, tenant, loan_type, kind):
     return save(request, tenant, loan_type, kind, append=True)
 
