@@ -16,6 +16,23 @@
     maturin build --release -m adapter/rust/Cargo.toml -o wheels
     pip install wheels/*.whl
 
+## Run the adapter API
+Configure `API_KEYS` as a JSON object mapping tenant IDs to unique API keys,
+and set `WAREHOUSE_DSN` to the `adapter_app` database connection string. Start
+the bank simulator. In PowerShell, for example:
+
+    $env:API_KEYS='{"BANK001":"replace-me-1","BANK002":"replace-me-2","BANK003":"replace-me-3"}'
+    $env:WAREHOUSE_DSN='host=127.0.0.1 dbname=warehouse user=adapter_app password=adapter_dev'
+    $env:DJANGO_SECRET_KEY='replace-with-a-random-secret'
+
+    python -m django runserver --settings adapter.settings 8000
+
+Every endpoint requires the `X-API-Key` header. `POST /api/sync` accepts
+`{"tenant_id":"BANK001","loan_type":"RETAIL"}`. `GET /api/data` requires
+`loan_type` and supports `page` and `page_size` query parameters. The
+authenticated `GET /api/profiling` endpoint is reserved for step 5 and currently
+returns HTTP 501.
+
 ## Data rules
 - Errors reject the whole dataset: missing required value, bad type or range,
   unknown category, duplicate loan or installment, payment without a loan.
