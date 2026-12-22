@@ -2,6 +2,7 @@ import json
 import os
 import unittest
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 from external_bank import app as _bank_app
@@ -14,7 +15,16 @@ from adapter import views
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        self.settings_patch = override_settings(ROOT_URLCONF="adapter.urls")
+        template_directory = Path(__file__).resolve().parents[1] / "adapter" / "templates"
+        self.settings_patch = override_settings(
+            ROOT_URLCONF="adapter.urls",
+            TEMPLATES=[{
+                "BACKEND": "django.template.backends.django.DjangoTemplates",
+                "DIRS": [str(template_directory)],
+                "APP_DIRS": False,
+                "OPTIONS": {"context_processors": []},
+            }],
+        )
         self.settings_patch.enable()
         self.addCleanup(self.settings_patch.disable)
         self.client = Client()
@@ -25,6 +35,11 @@ class ApiTests(unittest.TestCase):
 
     def headers(self, tenant="BANK001"):
         return {"HTTP_X_API_KEY": self.keys[tenant]}
+
+    def test_dashboard_page_renders(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"Financial Data Adapter", response.content)
 
     def test_api_key_is_required(self):
         response = self.client.get("/api/profiling")

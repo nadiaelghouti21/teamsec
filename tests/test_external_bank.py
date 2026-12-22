@@ -44,3 +44,15 @@ class BankTests(unittest.TestCase):
         b"".join(first.streaming_content)
         again = self.client.get(URL + "data", HTTP_IF_NONE_MATCH=first["ETag"])
         self.assertEqual(again.status_code, 304)
+
+    def test_upload_supports_dashboard_cors_preflight(self):
+        response = self.client.options(
+            URL + "upload",
+            HTTP_ORIGIN="http://127.0.0.1:8000",
+            HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        )
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(
+            response["Access-Control-Allow-Origin"],
+            "http://127.0.0.1:8000",
+        )

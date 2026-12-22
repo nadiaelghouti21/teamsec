@@ -3,11 +3,40 @@ import csv, json, os, sys, tempfile, threading
 from pathlib import Path
 
 from django.conf import settings
+from django.http import HttpResponse
+
+
+class CorsMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        origins = {
+            origin.strip()
+            for origin in os.environ.get(
+                "BANK_CORS_ORIGINS",
+                "http://127.0.0.1:8000,http://localhost:8000",
+            ).split(",")
+            if origin.strip()
+        }
+        origin = request.headers.get("Origin")
+        if request.method == "OPTIONS":
+            response = HttpResponse(status=204 if origin in origins else 403)
+        else:
+            response = self.get_response(request)
+
+        if origin in origins:
+            response["Access-Control-Allow-Origin"] = origin
+            response["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+            response["Access-Control-Allow-Headers"] = "Content-Type, If-None-Match"
+            response["Access-Control-Expose-Headers"] = "ETag"
+            response["Vary"] = "Origin"
+        return response
 
 if not settings.configured:
     settings.configure(
         DEBUG=False, ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"],
-        SECRET_KEY="simulator-only", MIDDLEWARE=[],
+        SECRET_KEY="simulator-only", MIDDLEWARE=[f"{__name__}.CorsMiddleware"],
     )
 
 from django.http import JsonResponse, StreamingHttpResponse

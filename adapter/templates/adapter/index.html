@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Financial Data Adapter</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f3f6fa; }
+    body { margin: 0 auto; max-width: 1200px; padding: 2rem; }
+    h1, h2 { margin-top: 0; }
+    section { background: white; border: 1px solid #dce3ed; border-radius: 10px; margin: 1rem 0; padding: 1.25rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; }
+    label { display: grid; gap: .35rem; font-size: .9rem; }
+    input, select, button { border: 1px solid #b8c5d6; border-radius: 5px; font: inherit; padding: .55rem; }
+    input[type="password"] { min-width: 18rem; }
+    button { background: #155eef; border-color: #155eef; color: white; cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: .5; }
+    .secondary { background: white; color: #155eef; }
+    #status { white-space: pre-wrap; }
+    #status[data-error="true"] { color: #b42318; }
+    .cards { display: flex; flex-wrap: wrap; gap: .75rem; }
+    .card { background: #f3f6fa; border-radius: 6px; min-width: 10rem; padding: .8rem; }
+    .card strong { display: block; font-size: 1.35rem; }
+    .table-wrap { overflow: auto; max-height: 34rem; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border-bottom: 1px solid #e4e9f0; padding: .5rem; text-align: left; white-space: nowrap; }
+    th { background: #f8fafc; position: sticky; top: 0; }
+    .bar { background: #e8edf5; border-radius: 4px; height: .65rem; min-width: 8rem; overflow: hidden; }
+    .bar span { background: #155eef; display: block; height: 100%; }
+    .pagination { align-items: center; display: flex; gap: .75rem; justify-content: end; margin-top: .75rem; }
+    .hint { color: #526179; font-size: .9rem; }
+    @media (max-width: 600px) { body { padding: .75rem; } input[type="password"] { min-width: 0; width: 100%; } }
+  </style>
+</head>
+<body data-bank-base-url="{{ bank_base_url }}">
+  <h1>Financial Data Adapter</h1>
+  <p class="hint">Your API key selects your tenant. The key stays in this page and is not saved.</p>
+
+  <section>
+    <h2>Connection</h2>
+    <div class="controls">
+      <label>API key
+        <input id="api-key" type="password" autocomplete="off" placeholder="X-API-Key" required>
+      </label>
+      <label>Tenant
+        <select id="tenant">
+          <option>BANK001</option><option>BANK002</option><option>BANK003</option>
+        </select>
+      </label>
+      <label>Loan type
+        <select id="loan-type">
+          <option>RETAIL</option><option>COMMERCIAL</option>
+        </select>
+      </label>
+      <button id="refresh" type="button" class="secondary">Load data and profile</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Upload bank files</h2>
+    <p class="hint">Select the credit and payment-plan CSV files for the chosen tenant and loan type.</p>
+    <div class="controls">
+      <label>Credit CSV <input id="credit-file" type="file" accept=".csv,text/csv"></label>
+      <label>Payment-plan CSV <input id="payment-file" type="file" accept=".csv,text/csv"></label>
+      <button id="upload" type="button">Upload both files and sync</button>
+      <button id="sync" type="button" class="secondary">Sync existing bank files</button>
+    </div>
+  </section>
+
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <section>
+    <h2>Profiling</h2>
+    <div id="profile-summary" class="cards"></div>
+    <div class="table-wrap">
+      <table id="profile-table">
+        <thead><tr><th>Table</th><th>Field</th><th>Missing</th><th>Distribution</th><th>Details</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Loans</h2>
+    <div class="table-wrap">
+      <table id="loans-table"></table>
+    </div>
+    <div class="pagination">
+      <button id="previous" type="button" class="secondary">Previous</button>
+      <span id="page-label">Page 1</span>
+      <button id="next" type="button" class="secondary">Next</button>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const bankBase = document.body.dataset.bankBaseUrl;
+      const apiKey = document.getElementById("api-key");
+      const tenant = document.getElementById("tenant");
+      const loanType = document.getElementById("loan-type");
+      const status = document.getElementById("status");
+      const pageSize = 25;
+      let page = 1;
+      let lastPage = 1;
+
+      function showStatus(message, failed = false) {
+        status.textContent = message;
+        status.dataset.error = failed ? "true" : "false";
+      }
+
+      function apiHeaders(json = false) {
+        const headers = { "X-API-Key": apiKey.value.trim() };
+        if (json) headers["Content-Type"] = "application/json";
+        return headers;
+      }
+
+      async function apiRequest(url, options = {}) {
+        if (!apiKey.value.trim()) throw new Error("Enter your API key first.");
+        const response = await fetch(url, {
+          ...options,
+          headers: { ...apiHeaders(options.body !== undefined), ...options.headers },
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error || JSON.stringify(payload));
+        }
+        return payload;
+      }
+
+      async function uploadFile(kind, file) {
+        const url = `${bankBase}/bank/${tenant.value}/${loanType.value}/${kind}/upload`;
+        const form = new FormData();
+        form.append("file", file);
+        const response = await fetch(url, { method: "POST", body: form });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || `Upload failed for ${kind}.`);
+        return payload;
+      }
+
+      async function sync() {
+        showStatus("Syncing bank files…");
+        const result = await apiRequest("/api/sync", {
+          method: "POST",
+          body: JSON.stringify({ tenant_id: tenant.value, loan_type: loanType.value }),
+        });
+        if (!result.valid) {
+          showStatus(JSON.stringify(result, null, 2), true);
+          return;
+        }
+        showStatus("Sync complete.");
+        await refresh();
+      }
+
+      function addCell(row, value, heading = false) {
+        const cell = document.createElement(heading ? "th" : "td");
+        cell.textContent = value === null || value === undefined ? "" : String(value);
+        row.appendChild(cell);
+      }
+
+      function renderProfile(profile) {
+        const summary = document.getElementById("profile-summary");
+        const body = document.querySelector("#profile-table tbody");
+        summary.replaceChildren();
+        body.replaceChildren();
+
+        for (const [tableName, table] of Object.entries(profile.tables)) {
+          const card = document.createElement("div");
+          card.className = "card";
+          const count = document.createElement("strong");
+          count.textContent = String(table.row_count);
+          card.append(count, document.createTextNode(`${tableName} rows`));
+          summary.appendChild(card);
+
+          for (const [field, metrics] of Object.entries(table.fields)) {
+            const row = document.createElement("tr");
+            addCell(row, tableName);
+            addCell(row, field);
+            addCell(row, `${metrics.missing_count} (${metrics.missing_percent.toFixed(1)}%)`);
+
+            const chartCell = document.createElement("td");
+            const bar = document.createElement("div");
+            bar.className = "bar";
+            bar.setAttribute("aria-label", `${metrics.missing_percent}% missing`);
+            const fill = document.createElement("span");
+            fill.style.width = `${Math.max(0, Math.min(100, metrics.missing_percent))}%`;
+            bar.appendChild(fill);
+            chartCell.appendChild(bar);
+            row.appendChild(chartCell);
+
+            const details = "avg" in metrics
+              ? `min ${metrics.min ?? "—"}, max ${metrics.max ?? "—"}, avg ${metrics.avg ?? "—"}, stddev ${metrics.stddev ?? "—"}`
+              : `${metrics.unique_count} unique; most frequent: ${metrics.most_frequent ?? "—"}`;
+            addCell(row, details);
+            body.appendChild(row);
+          }
+        }
+      }
+
+      function renderLoans(payload) {
+        const table = document.getElementById("loans-table");
+        table.replaceChildren();
+        const loans = payload.results;
+        if (loans.length) {
+          const head = document.createElement("thead");
+          const headerRow = document.createElement("tr");
+          Object.keys(loans[0]).forEach((column) => addCell(headerRow, column, true));
+          head.appendChild(headerRow);
+          table.appendChild(head);
+
+          const body = document.createElement("tbody");
+          for (const loan of loans) {
+            const row = document.createElement("tr");
+            Object.values(loan).forEach((value) => addCell(row, value));
+            body.appendChild(row);
+          }
+          table.appendChild(body);
+        }
+        lastPage = Math.max(1, Math.ceil(payload.total / payload.page_size));
+        document.getElementById("page-label").textContent =
+          `Page ${payload.page} of ${lastPage} (${payload.total} loans)`;
+        document.getElementById("previous").disabled = page <= 1;
+        document.getElementById("next").disabled = page >= lastPage;
+      }
+
+      async function loadProfile() {
+        const query = new URLSearchParams({ tenant_id: tenant.value, loan_type: loanType.value });
+        renderProfile(await apiRequest(`/api/profiling?${query}`));
+      }
+
+      async function loadLoans() {
+        const query = new URLSearchParams({
+          tenant_id: tenant.value,
+          loan_type: loanType.value,
+          page: String(page),
+          page_size: String(pageSize),
+        });
+        renderLoans(await apiRequest(`/api/data?${query}`));
+      }
+
+      async function refresh() {
+        page = Math.min(page, lastPage);
+        try {
+          await Promise.all([loadProfile(), loadLoans()]);
+          showStatus("Data and profile loaded.");
+        } catch (error) {
+          showStatus(error.message, true);
+        }
+      }
+
+      document.getElementById("refresh").addEventListener("click", refresh);
+      document.getElementById("sync").addEventListener("click", async () => {
+        try { await sync(); } catch (error) { showStatus(error.message, true); }
+      });
+      document.getElementById("upload").addEventListener("click", async () => {
+        const credit = document.getElementById("credit-file").files[0];
+        const payment = document.getElementById("payment-file").files[0];
+        if (!credit || !payment) {
+          showStatus("Choose both CSV files before uploading.", true);
+          return;
+        }
+        try {
+          showStatus("Uploading credit file…");
+          await uploadFile("credit", credit);
+          showStatus("Uploading payment-plan file…");
+          await uploadFile("payment_plan", payment);
+          await sync();
+        } catch (error) {
+          showStatus(error.message, true);
+        }
+      });
+      document.getElementById("previous").addEventListener("click", async () => {
+        page = Math.max(1, page - 1);
+        try { await loadLoans(); } catch (error) { showStatus(error.message, true); }
+      });
+      document.getElementById("next").addEventListener("click", async () => {
+        page = Math.min(lastPage, page + 1);
+        try { await loadLoans(); } catch (error) { showStatus(error.message, true); }
+      });
+      tenant.addEventListener("change", () => { page = 1; });
+      loanType.addEventListener("change", () => { page = 1; });
+    })();
+  </script>
+</body>
+</html>

@@ -7,10 +7,11 @@ import tempfile
 from functools import wraps
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.views.decorators.http import require_GET, require_POST
 
 from adapter.profiling import profile_dataset
@@ -71,6 +72,12 @@ def _warehouse_dsn():
     if not dsn:
         return None
     return dsn
+
+
+def index(request):
+    return render(request, "adapter/index.html", {
+        "bank_base_url": os.environ.get("BANK_BASE_URL", BANK_BASE_URL).rstrip("/"),
+    })
 
 
 def _valid_loan_type(value):
@@ -150,9 +157,21 @@ def _iter_bank_rows(response):
         first_row = False
 
 
-def _write_bank_csv(url, path):
-    with urlopen(url, timeout=600) as response:
-        if getattr(response, "status", 200) != 200:
+def _download_bank_csv(url, path, etag=None):
+    request = Request(url, headers={"If-None-Match": etag}) if etag else url
+    try:
+        response_context = urlopen(request, timeout=600)
+    except HTTPError as exc:
+        if exc.code == 304:
+            return exc.headers.get("ETag", etag), False
+        raise
+
+    with response_context as response:
+        status = getattr(response, "status", 200)
+        current_etag = getattr(response, "headers", {}).get("ETag", etag)
+        if status == 304:
+            return current_etag, False
+        if status != 200:
             raise ValueError("Bank simulator returned an unexpected status")
         rows = _iter_bank_rows(response)
         try:
@@ -166,6 +185,11 @@ def _write_bank_csv(url, path):
             writer.writeheader()
             writer.writerow(first)
             writer.writerows(rows)
+    return current_etag, True
+
+
+def _write_bank_csv(url, path):
+    _download_bank_csv(url, path)
 
 
 def _simulator_url(tenant_id, loan_type, kind):
