@@ -30,8 +30,11 @@ the bank simulator. In PowerShell, for example:
 Every endpoint requires the `X-API-Key` header. `POST /api/sync` accepts
 `{"tenant_id":"BANK001","loan_type":"RETAIL"}`. `GET /api/data` requires
 `loan_type` and supports `page` and `page_size` query parameters. The
-authenticated `GET /api/profiling` endpoint is reserved for step 5 and currently
-returns HTTP 501.
+authenticated `GET /api/profiling?loan_type=RETAIL` endpoint reports row counts,
+per-field missing counts and percentages, numeric min/max/average/population
+standard deviation, and categorical unique counts and most frequent values for
+both loans and payments. The API key determines the tenant; an optional
+`tenant_id` query parameter must match it.
 
 ## Data rules
 - Errors reject the whole dataset: missing required value, bad type or range,

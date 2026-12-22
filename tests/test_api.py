@@ -84,6 +84,112 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.json()["results"], [{"loan_account_number": "BANK001-1"}])
         self.assertEqual(response.json()["total"], 2)
 
+    def test_profiling_returns_aggregates_for_both_tables_in_authenticated_scope(self):
+        class Cursor:
+            def __init__(self, columns, values):
+                self.description = [type("Column", (), {"name": name})() for name in columns]
+                self.values = values
+
+            def fetchall(self):
+                return self.values
+
+            def fetchone(self):
+                return self.values
+
+        class Connection:
+            def __init__(self):
+                self.tables = iter(("loans", "payments"))
+
+            def execute(self, query, params=None):
+                if params is not None and len(params) == 2:
+                    table = params[1]
+                    if table == "loans":
+                        return Cursor(
+                            [],
+                            [
+                                ("loan_account_number", "text"),
+                                ("original_loan_amount", "numeric"),
+                                ("loan_status_code", "text"),
+                                ("loan_type", "text"),
+                            ],
+                        )
+                    return Cursor([], [("installment_amount", "numeric")])
+
+                table = next(self.tables)
+                if table == "loans":
+                    names = [
+                        "row_count",
+                        "loan_account_number__missing_count",
+                        "loan_account_number__unique_count",
+                        "loan_account_number__most_frequent",
+                        "original_loan_amount__missing_count",
+                        "original_loan_amount__min",
+                        "original_loan_amount__max",
+                        "original_loan_amount__avg",
+                        "original_loan_amount__stddev",
+                        "loan_status_code__missing_count",
+                        "loan_status_code__unique_count",
+                        "loan_status_code__most_frequent",
+                        "loan_type__missing_count",
+                        "loan_type__unique_count",
+                        "loan_type__most_frequent",
+                    ]
+                    values = (2, 0, 2, "L1", 1, 100, 100, 100, 0, 0, 1, "A", 0, 1, "RETAIL")
+                else:
+                    names = [
+                        "row_count",
+                        "installment_amount__missing_count",
+                        "installment_amount__min",
+                        "installment_amount__max",
+                        "installment_amount__avg",
+                        "installment_amount__stddev",
+                    ]
+                    values = (3, 0, 5, 10, 7.5, 2.5)
+                return Cursor(names, values)
+
+        @contextmanager
+        def transaction(dsn, tenant_id, loan_type):
+            self.assertEqual((dsn, tenant_id, loan_type), ("test-dsn", "BANK001", "RETAIL"))
+            yield Connection()
+
+        with patch.dict(os.environ, {"WAREHOUSE_DSN": "test-dsn"}), \
+                patch.object(views, "tenant_transaction", transaction):
+            response = self.client.get(
+                "/api/profiling?loan_type=RETAIL",
+                **self.headers(),
+            )
+
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["tables"]["loans"]["row_count"], 2)
+        self.assertEqual(
+            result["tables"]["loans"]["fields"]["original_loan_amount"],
+            {
+                "missing_count": 1,
+                "missing_percent": 50.0,
+                "min": 100,
+                "max": 100,
+                "avg": 100,
+                "stddev": 0,
+            },
+        )
+        self.assertEqual(
+            result["tables"]["loans"]["fields"]["loan_status_code"]["most_frequent"],
+            "A",
+        )
+        self.assertEqual(
+            result["tables"]["loans"]["fields"]["loan_type"]["most_frequent"],
+            "RETAIL",
+        )
+        self.assertEqual(result["tables"]["payments"]["row_count"], 3)
+
+    def test_profiling_rejects_another_tenant_before_database_access(self):
+        response = self.client.get(
+            "/api/profiling?tenant_id=BANK002&loan_type=RETAIL",
+            **self.headers(),
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_sync_streams_bank_rows_and_calls_warehouse(self):
         responses = [
             '{"version":"a","rows":[{"loan_account_number":"L1","customer_id":"Kıvanç"}]}'.encode("utf-8"),

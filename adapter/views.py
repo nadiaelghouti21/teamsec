@@ -13,6 +13,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
+from adapter.profiling import profile_dataset
 from adapter.warehouse import load_dataset, tenant_transaction
 
 
@@ -265,4 +266,20 @@ def data(request):
 def profiling(request):
     if not _tenant_query_matches(request):
         return _error("API key does not authorize the requested tenant", 403)
-    return _error("Profiling is not implemented yet", 501)
+
+    loan_type = request.GET.get("loan_type")
+    if not _valid_loan_type(loan_type):
+        return _error("loan_type must be RETAIL or COMMERCIAL", 400)
+
+    dsn = _warehouse_dsn()
+    if dsn is None:
+        return _error("WAREHOUSE_DSN is not configured", 503)
+
+    with tenant_transaction(dsn, request.tenant_id, loan_type) as conn:
+        tables = profile_dataset(conn, loan_type)
+
+    return JsonResponse({
+        "tenant_id": request.tenant_id,
+        "loan_type": loan_type,
+        "tables": tables,
+    })
