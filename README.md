@@ -131,12 +131,25 @@ Invoke-RestMethod `
 
 Build and install the Rust extension first. Set `WAREHOUSE_DSN` to a **dedicated
 test database** before running the suite; the warehouse tests replace data in
-their test tenant/loan-type slices.
+their test tenant/loan-type slices. Do not point the tests at the demo
+`warehouse` database.
+
+For the Docker Compose database, create and initialize the test database once.
+The adapter role already exists from initializing `warehouse`, so omit the
+`CREATE ROLE` statement when applying the schema a second time:
 
 ```powershell
-$env:WAREHOUSE_DSN = "host=127.0.0.1 port=5432 dbname=warehouse user=adapter_app password=adapter_dev"
+docker compose exec db psql -U postgres -d postgres -c "CREATE DATABASE warehouse_test;"
+docker compose exec -T db sh -c "sed '/^CREATE ROLE /d' /docker-entrypoint-initdb.d/schema.sql | psql -U postgres -d warehouse_test -v ON_ERROR_STOP=1"
+
+$env:WAREHOUSE_DSN = "host=127.0.0.1 port=5432 dbname=warehouse_test user=adapter_app password=adapter_dev"
 python -m unittest discover -s tests -t .
 ```
+
+If `warehouse_test` already exists, skip its creation and initialization.
+For a local PostgreSQL installation, create a dedicated test database, apply
+`adapter/schema.sql` as an administrator (creating `adapter_app` only if it
+does not already exist), and point `WAREHOUSE_DSN` at that test database.
 
 ## Validation and normalization
 

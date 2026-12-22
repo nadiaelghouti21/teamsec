@@ -1,55 +1,87 @@
-# AI tool usage
+# AI usage
 
 ## Tools used
 
-- **Copilot SDK in VS Code (AI assistant):** explored the existing code,
-  proposed implementation steps, wrote and revised the Django API, profiling,
-  scheduling, dashboard, tests, and project documentation.
-- **Local Python, Rust, Django, and PostgreSQL tools:** built and executed the
-  code and tests. No bank or customer data was sent to an AI service.
+- **Claude:** Used to explore the system architecture and core design
+  fundamentals before implementation. Its suggestions were treated as
+  proposals, not as authoritative domain rules.
+- **Copilot in VS Code:** Used to inspect the repository, implement and refine
+  Django API, Rust integration, profiling, scheduling, dashboard, tests, and
+  documentation, and explain the code and end-to-end flow.
+- **Local development tools:** PowerShell, Python `unittest`, Rust/Cargo and
+  maturin, Docker Compose, PostgreSQL `psql`, and the browser dashboard were
+  used to build, test, and inspect the application.
 
-## Important prompts (excerpts)
+The AI tools assisted with design and code; data processing and validation run
+locally. Loan/customer CSV contents were not sent to an AI service.
 
-1. “Read the existing code and README before changing anything. Start by
-   running the tests, then propose a short plan for step 4.”
-2. “Let’s download the required files to run the tests then implement step 4.”
-3. “Yes please start” (in response to implementing the profiling endpoint).
-4. “Implement the steps left” (scheduled sync, dashboard, and documentation).
+## Important prompts and excerpts
 
-## Suggestions reviewed and corrected
+1. “Read the existing code and README before changing anything” and follow the
+   stated Django, Python, Rust, PostgreSQL, tenant-isolation, and data-quality
+   requirements.
+2. Implement the adapter API: “POST /api/sync”, authenticated tenant access,
+   streamed downloads for large files, warehouse loading, pagination, and
+   tests.
+3. Explain the end-to-end path from a UI upload to the simulated bank, the
+   adapter's GET request, validation, and PostgreSQL storage, including what
+   triggers scheduled polling.
+4. Manually verify the warehouse scenarios: tenant isolation, separate loan
+   types, replacing 1,000 rows with 2,000, and preserving valid data after an
+   invalid upload.
 
-- The initial profiling implementation relied on tenant RLS but omitted the
-  loan-type predicate. A live PostgreSQL request showed that the RETAIL profile
-  included COMMERCIAL rows for the same tenant. The query was corrected to
-  filter by loan type, and a regression assertion verifies the profile contains
-  only the requested type.
-- The first chunked JSON parser iteration mishandled its end-of-stream state.
-  A small-chunk test with a split UTF-8 character exposed the bug; the parser
-  state was corrected and the API test now fragments the response deliberately.
-- Docker was initially described as the easiest database option without
-  accounting for the machine's administrator/virtualization restrictions.
-  After the user reported the limitation, local PostgreSQL was discussed as an
-  alternative. The user subsequently started PostgreSQL in Docker and ran the
-  warehouse tests successfully.
-- Initial test runs skipped PostgreSQL integration tests when no DSN was
-  configured. The user configured a running PostgreSQL database; the complete
-  suite then passed with the warehouse tests enabled.
+## Incorrect, incomplete, or risky AI suggestions
+
+- **Balance fields were initially conflated.** Claude initially treated the
+  difference between the amount originally borrowed and the current amount
+  owed as a data-quality error requiring revision. I checked the domain
+  meaning: original principal and outstanding balance are distinct fields.
+  The requirement says a balance above the original is a warning, not that the
+  two values must be equal, so I did not add an equality rejection rule.
+- **Profiling initially missed the loan-type scope.** The first profile query
+  relied on tenant row-level security but did not filter by loan type. A live
+  PostgreSQL check showed that a RETAIL profile could include COMMERCIAL
+  records for the same tenant. The query was corrected to filter by loan type,
+  and a regression test was added.
+- **The test database example was unsafe.** The README said to use a dedicated
+  test database but its example DSN pointed to `warehouse`. The warehouse
+  tests replace tenant/type slices, so running them there can overwrite demo
+  data. Querying the database exposed synthetic BANK002/BANK003 test rows. I
+  created `warehouse_test`, reran the four warehouse tests against it, and
+  updated the README instructions to use an isolated database.
+- **An earlier RETAIL sync was assumed to still describe the current data.**
+  Later SQL counts showed BANK001 RETAIL had the same counts as COMMERCIAL
+  (4,440 loans and 25,070 payments), not the previously observed RETAIL
+  counts. I corrected the explanation and identified that the RETAIL slice
+  needs to be synced from the correct RETAIL source. The database query was
+  more reliable than relying on an earlier UI success message.
+- **The API-key UI explanation needed a distinction.** API authentication is
+  required by the design, but typing a key into this demo dashboard is a UI
+  choice, not a requirement of the API itself. I clarified that the key is not
+  saved by the page and that a production browser app should use a more
+  appropriate server-side/session-based authentication design.
 
 ## Verification
 
-- Built and installed the Rust extension using the local Rust and Visual C++
-  toolchains.
-- Ran focused API, simulator, profiling, and scheduler tests.
-- Ran the full `unittest` suite against PostgreSQL, including row-level
-  security, replacement, and invalid-data-preservation tests.
-- Ran Django's system check and made a live profiling request against the
-  PostgreSQL database.
-- Reviewed the live profile for tenant and loan-type scope. This review found
-  the missing loan-type filter described above.
+- Built and installed the Rust extension with the local Rust and C++ toolchain.
+- Ran the full 23-test `unittest` suite against PostgreSQL in an earlier
+  verification run.
+- Reran all four warehouse integration tests against the isolated
+  `warehouse_test` database; all four passed.
+- Ran Django system checks and targeted API, simulator, profiling, and
+  scheduler tests.
+- Manually exercised dashboard upload/sync and inspected tenant/type row counts
+  and load results with PostgreSQL queries. Those checks caught the RETAIL vs.
+  COMMERCIAL mismatch noted above; that mismatch was reported rather than
+  treated as a successful RETAIL result.
+- Reviewed code paths and test behavior rather than accepting generated
+  explanations or test output without checking them against the repository and
+  database.
 
 ## Deliberate non-use of AI
 
-No LLM was used to interpret bank category values or process loan/customer
-records. The optional LLM mapping feature is not implemented; deterministic
-normalization remains local and testable, and no financial data is sent to an
-external model.
+- No LLM is used at runtime to classify or rewrite bank data. The optional
+  unknown-category mapping bonus has not been implemented.
+- No AI was used to generate or alter the bank CSV files. The Rust validator
+  and existing explicit enum rules remain deterministic.
+- No loan/customer CSV contents were provided to Claude or Copilot.
