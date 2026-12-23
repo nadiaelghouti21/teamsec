@@ -1,7 +1,11 @@
 import json, tempfile, unittest
 from pathlib import Path
 
-from loan_engine import validate_dataset
+from loan_engine import (
+    category_values_for_field,
+    normalize_category_value,
+    validate_dataset,
+)
 
 CREDIT = ("loan_account_number;customer_id;original_loan_amount;outstanding_principal_balance;"
           "loan_start_date;loan_status_code;nominal_interest_rate\n")
@@ -19,6 +23,13 @@ def run(credit_rows, plan_rows):
 
 
 class EngineTests(unittest.TestCase):
+    def test_category_mapping_helpers_match_rust_enums(self):
+        self.assertEqual(category_values_for_field("loan_status_code"), ["A", "K"])
+        self.assertEqual(category_values_for_field("insurance_included"), ["Y", "N"])
+        self.assertIsNone(category_values_for_field("customer_id"))
+        self.assertEqual(normalize_category_value("loan_status_code", "Paid"), "K")
+        self.assertIsNone(normalize_category_value("loan_status_code", "in arrears"))
+
     def test_normalizes_dates_rates_and_categories(self):
         report, out = run(
             "L1;C1;100;50;20240115;Kapalı;18.5%\n"

@@ -127,6 +127,35 @@ Invoke-RestMethod `
   numeric min/max/average/population standard deviation, and categorical
   unique/most-frequent values for loans and payments.
 
+## Optional Gemini category mapping
+
+Unknown values in the existing enum fields are rejected by default. To opt in
+to Gemini mapping for `loan_status_code`, `loan_status_flag`,
+`installment_status`, and `insurance_included`, set these variables before
+starting the Django adapter and the poller:
+
+```powershell
+$env:GEMINI_CATEGORY_MAPPING_ENABLED = "true"
+$env:GEMINI_API_KEY = "your-google-ai-studio-key"
+$env:GEMINI_MODEL = "gemini-helium"
+```
+
+Gemini receives only the unknown category label, its field name, and the
+allowed canonical values; loan rows, customer identifiers, and tenant data are
+not sent. Requests are stateless, successful mappings are cached per process
+and tenant/type/field (up to 512 entries), and each accepted mapping is
+included in the warehouse load-log report. At most 25 distinct values per CSV
+are sent for mapping in one dataset load. Rust validates the rewritten CSV
+again before any replacement.
+
+If the key is missing, Gemini fails, or the result is uncertain or outside the
+enum, the dataset is rejected and the previously loaded snapshot is preserved.
+This feature is disabled unless explicitly enabled. Google's free tier may use
+submitted prompts and responses to improve its products; do not enable it for
+sensitive or production data without reviewing Google's current terms and
+obtaining the required data approval. See
+[Gemini API pricing and data use](https://aistudio.google.com/docs/pricing).
+
 ## Tests
 
 Build and install the Rust extension first. Set `WAREHOUSE_DSN` to a **dedicated

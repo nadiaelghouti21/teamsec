@@ -91,6 +91,24 @@ fn category(field: &str, v: &str) -> Option<&'static str> {
     }
 }
 
+fn category_values(field: &str) -> Option<&'static [&'static str]> {
+    match field {
+        "loan_status_code" | "loan_status_flag" | "installment_status" => Some(&["A", "K"]),
+        "insurance_included" => Some(&["Y", "N"]),
+        _ => None,
+    }
+}
+
+#[pyfunction]
+fn normalize_category_value(field: &str, value: &str) -> Option<String> {
+    category(field, value).map(str::to_string)
+}
+
+#[pyfunction]
+fn category_values_for_field(field: &str) -> Option<Vec<String>> {
+    category_values(field).map(|values| values.iter().map(|value| value.to_string()).collect())
+}
+
 const REQUIRED: &[&str] = &[
     "loan_account_number", "customer_id", "original_loan_amount", "outstanding_principal_balance",
     "loan_start_date", "loan_status_code", "installment_number", "scheduled_payment_date",
@@ -254,5 +272,7 @@ fn validate_dataset(py: Python<'_>, credit: String, plan: String, credit_out: St
 
 #[pymodule]
 fn loan_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(wrap_pyfunction!(validate_dataset, m)?)
+    m.add_function(wrap_pyfunction!(validate_dataset, m)?)?;
+    m.add_function(wrap_pyfunction!(normalize_category_value, m)?)?;
+    m.add_function(wrap_pyfunction!(category_values_for_field, m)?)
 }

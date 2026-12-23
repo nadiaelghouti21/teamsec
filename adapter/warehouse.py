@@ -1,6 +1,7 @@
 """Validate a dataset and atomically replace one (tenant, loan_type) slice."""
 import csv
 import json
+import os
 import tempfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -9,6 +10,7 @@ import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from adapter.category_mapping import CategoryMappingError, map_unknown_categories
 from loan_engine import validate_dataset
 
 
@@ -47,7 +49,46 @@ def load_dataset(dsn, tenant_id, loan_type, credit_csv, plan_csv):
     """Returns the validation report. Old data stays unless the new data is fully loaded."""
     with tempfile.TemporaryDirectory() as tmp:
         loans, payments = str(Path(tmp, "loans.csv")), str(Path(tmp, "payments.csv"))
-        report = json.loads(validate_dataset(str(credit_csv), str(plan_csv), loans, payments))
+        credit_input, plan_input = str(credit_csv), str(plan_csv)
+        category_mappings = []
+        if os.environ.get("GEMINI_CATEGORY_MAPPING_ENABLED", "").strip().lower() in {
+            "1", "true", "yes", "on"
+        }:
+            mapped_credit = Path(tmp, "mapped_credit.csv")
+            mapped_plan = Path(tmp, "mapped_payment_plan.csv")
+            try:
+                category_mappings.extend(
+                    map_unknown_categories(
+                        Path(credit_csv), mapped_credit, tenant_id, loan_type, "credit"
+                    )
+                )
+                category_mappings.extend(
+                    map_unknown_categories(
+                        Path(plan_csv), mapped_plan, tenant_id, loan_type, "payment_plan"
+                    )
+                )
+            except CategoryMappingError as exc:
+                report = {
+                    "valid": False,
+                    "rows": {},
+                    "error_count": 1,
+                    "errors": [{
+                        "file": exc.file_name,
+                        "row": exc.row,
+                        "field": exc.field,
+                        "message": str(exc),
+                    }],
+                    "warnings": {},
+                    "category_mappings": category_mappings,
+                }
+                with tenant_transaction(dsn, tenant_id, loan_type) as conn:
+                    _log(conn, report)
+                return report
+            credit_input, plan_input = str(mapped_credit), str(mapped_plan)
+
+        report = json.loads(validate_dataset(credit_input, plan_input, loans, payments))
+        if category_mappings:
+            report["category_mappings"] = category_mappings
         if report["valid"]:
             try:
                 with tenant_transaction(dsn, tenant_id, loan_type) as conn:

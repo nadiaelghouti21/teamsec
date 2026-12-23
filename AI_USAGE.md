@@ -8,12 +8,15 @@
 - **Copilot in VS Code:** Used to inspect the repository, implement and refine
   Django API, Rust integration, profiling, scheduling, dashboard, tests, and
   documentation, and explain the code and end-to-end flow.
+- **Gemini API:** Integrated as an optional runtime classifier for unknown
+  category labels. It is disabled by default; automated tests mock its client.
 - **Local development tools:** PowerShell, Python `unittest`, Rust/Cargo and
   maturin, Docker Compose, PostgreSQL `psql`, and the browser dashboard were
   used to build, test, and inspect the application.
 
-The AI tools assisted with design and code; data processing and validation run
-locally. Loan/customer CSV contents were not sent to an AI service.
+Claude and Copilot assisted with design and code. Dataset processing and final
+validation run locally; optional category classification uses Gemini only when
+explicitly enabled.
 
 ## Important prompts and excerpts
 
@@ -78,10 +81,14 @@ locally. Loan/customer CSV contents were not sent to an AI service.
   explanations or test output without checking them against the repository and
   database.
 
-## Deliberate non-use of AI
+## Deliberate limits on AI use
 
-- No LLM is used at runtime to classify or rewrite bank data. The optional
-  unknown-category mapping bonus has not been implemented.
-- No AI was used to generate or alter the bank CSV files. The Rust validator
-  and existing explicit enum rules remain deterministic.
+- Gemini is optional and disabled by default. It only proposes a mapping for
+  unknown values in configured enum fields; Rust remains the final validator.
+- No AI was used to generate or alter the bank CSV files. The deterministic
+  Rust validator still handles dates, amounts, rates, required fields, and
+  relationship checks.
 - No loan/customer CSV contents were provided to Claude or Copilot.
+- When enabled, Gemini receives only a single unknown category label plus the
+  field and allowed enum options needed to classify it. The free-tier data-use
+  policy is disclosed in the README, and Gemini calls are not made by tests.
