@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from google import genai
-from google.genai.errors import APIError
+from google.genai._interactions_errors import APIError as InteractionAPIError
 from loan_engine import category_values_for_field, normalize_category_value
 
 logger = logging.getLogger(__name__)
@@ -18,7 +18,7 @@ DEFAULT_GEMINI_MODEL = "gemini-helium"
 MAX_CATEGORY_VALUE_LENGTH = 128
 MAX_UNIQUE_VALUES_PER_FILE = 25
 MAX_CACHED_MAPPINGS = 512
-GEMINI_TIMEOUT_SECONDS = 30
+GEMINI_TIMEOUT_SECONDS = 120
 UNMAPPABLE = "UNMAPPABLE"
 
 _mapping_cache: dict[tuple[str, str, str, str, str, tuple[str, ...]], str] = {}
@@ -108,12 +108,13 @@ def _gemini_map_value(
                 store=False,
                 timeout=GEMINI_TIMEOUT_SECONDS,
             )
-        except APIError as exc:
+        except InteractionAPIError as exc:
             logger.warning(
-                "Gemini category mapping request failed for %s row %d field %s",
+                "Gemini category mapping request failed for %s row %d field %s (%s)",
                 file_name,
                 row,
                 field,
+                type(exc).__name__,
             )
             raise CategoryMappingError(
                 "Gemini category mapping request failed",

@@ -83,8 +83,8 @@ fn category(field: &str, v: &str) -> Option<&'static str> {
             _ => None,
         },
         "insurance_included" => match s.as_str() {
-            "e" | "evet" | "yes" => Some("Y"),
-            "h" | "hayır" | "hayir" | "no" => Some("N"),
+            "e" | "evet" | "yes" | "y" => Some("Y"),
+            "h" | "hayır" | "hayir" | "no" | "n" => Some("N"),
             _ => None,
         },
         _ => None,

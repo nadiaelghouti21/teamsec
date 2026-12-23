@@ -108,6 +108,16 @@
         status.dataset.error = failed ? "true" : "false";
       }
 
+      async function readJsonResponse(response, operation) {
+        const contentType = response.headers.get("content-type") || "";
+        if (!contentType.toLowerCase().includes("application/json")) {
+          throw new Error(
+            `${operation} returned HTTP ${response.status} with a non-JSON response. Check the server terminal.`
+          );
+        }
+        return response.json();
+      }
+
       function apiHeaders(json = false) {
         const headers = { "X-API-Key": apiKey.value.trim() };
         if (json) headers["Content-Type"] = "application/json";
@@ -120,7 +130,7 @@
           ...options,
           headers: { ...apiHeaders(options.body !== undefined), ...options.headers },
         });
-        const payload = await response.json();
+        const payload = await readJsonResponse(response, "Adapter API request");
         if (!response.ok) {
           throw new Error(payload.error || JSON.stringify(payload));
         }
@@ -132,7 +142,7 @@
         const form = new FormData();
         form.append("file", file);
         const response = await fetch(url, { method: "POST", body: form });
-        const payload = await response.json();
+        const payload = await readJsonResponse(response, `Bank ${kind} upload`);
         if (!response.ok) throw new Error(payload.error || `Upload failed for ${kind}.`);
         return payload;
       }

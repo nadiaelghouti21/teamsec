@@ -11,6 +11,8 @@ from unittest.mock import Mock, patch
 from adapter import category_mapping
 from adapter.category_mapping import CategoryMappingError, map_unknown_categories
 from adapter import warehouse
+from google.genai._interactions_errors import APITimeoutError
+from loan_engine import validate_dataset
 
 
 class CategoryMappingTests(unittest.TestCase):
@@ -58,6 +60,41 @@ class CategoryMappingTests(unittest.TestCase):
                 rows = list(csv.DictReader(handle, delimiter=";"))
             self.assertEqual([row["loan_status_code"] for row in rows], ["A", "A", "K"])
 
+    def test_gemini_canonical_insurance_mapping_passes_rust_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            credit = Path(tmp, "credit.csv")
+            mapped_credit = Path(tmp, "mapped_credit.csv")
+            payment_plan = Path(tmp, "payment_plan.csv")
+            loans = Path(tmp, "loans.csv")
+            payments = Path(tmp, "payments.csv")
+            credit.write_text(
+                "loan_account_number,customer_id,original_loan_amount,"
+                "outstanding_principal_balance,loan_start_date,loan_status_code,"
+                "insurance_included\n"
+                "L1,C1,1000,500,20250101,A,insured\n",
+                encoding="utf-8",
+            )
+            payment_plan.write_text(
+                "loan_account_number,installment_number,scheduled_payment_date,"
+                "installment_amount,installment_status\n"
+                "L1,1,20250201,100,A\n",
+                encoding="utf-8",
+            )
+
+            with patch(
+                "adapter.category_mapping._gemini_map_value",
+                return_value="Y",
+            ):
+                audit = map_unknown_categories(
+                    credit, mapped_credit, "BANK001", "RETAIL", "credit"
+                )
+            report = json.loads(validate_dataset(
+                str(mapped_credit), str(payment_plan), str(loans), str(payments)
+            ))
+
+        self.assertEqual(audit[0]["canonical_value"], "Y")
+        self.assertTrue(report["valid"], report["errors"])
+
     def test_gemini_request_is_stateless_and_enum_constrained(self):
         response = SimpleNamespace(output_text='{"mapped_value":"K"}')
         interactions_create = Mock(return_value=response)
@@ -104,6 +141,18 @@ class CategoryMappingTests(unittest.TestCase):
     def test_missing_api_key_fails_explicitly(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(CategoryMappingError, "GEMINI_API_KEY is required"):
+                category_mapping._gemini_map_value(
+                    "loan_status_code", "in arrears", ("A", "K"),
+                    "BANK001", "RETAIL", "credit", 2,
+                )
+
+    def test_api_timeout_is_reported_as_mapping_failure(self):
+        interactions_create = Mock(side_effect=APITimeoutError(None))
+        client = SimpleNamespace(interactions=SimpleNamespace(create=interactions_create))
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch.object(
+            category_mapping, "_client_for", return_value=client
+        ):
+            with self.assertRaisesRegex(CategoryMappingError, "request failed"):
                 category_mapping._gemini_map_value(
                     "loan_status_code", "in arrears", ("A", "K"),
                     "BANK001", "RETAIL", "credit", 2,

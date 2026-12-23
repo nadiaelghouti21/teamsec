@@ -29,6 +29,8 @@ class EngineTests(unittest.TestCase):
         self.assertIsNone(category_values_for_field("customer_id"))
         self.assertEqual(normalize_category_value("loan_status_code", "Paid"), "K")
         self.assertIsNone(normalize_category_value("loan_status_code", "in arrears"))
+        self.assertEqual(normalize_category_value("insurance_included", "Y"), "Y")
+        self.assertEqual(normalize_category_value("insurance_included", "N"), "N")
 
     def test_normalizes_dates_rates_and_categories(self):
         report, out = run(

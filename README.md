@@ -146,7 +146,7 @@ not sent. Requests are stateless, successful mappings are cached per process
 and tenant/type/field (up to 512 entries), and each accepted mapping is
 included in the warehouse load-log report. At most 25 distinct values per CSV
 are sent for mapping in one dataset load. Rust validates the rewritten CSV
-again before any replacement.
+again before any replacement. Each mapping request has a 120-second timeout.
 
 If the key is missing, Gemini fails, or the result is uncertain or outside the
 enum, the dataset is rejected and the previously loaded snapshot is preserved.

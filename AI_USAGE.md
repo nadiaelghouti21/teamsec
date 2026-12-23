@@ -63,6 +63,23 @@ explicitly enabled.
   choice, not a requirement of the API itself. I clarified that the key is not
   saved by the page and that a production browser app should use a more
   appropriate server-side/session-based authentication design.
+- **The first real Gemini sync exposed a timeout-handling bug.** The request
+  exceeded the configured 30-second timeout, and the handler was catching the
+  SDK's `google.genai.errors.APIError`, not the separate Interactions API error
+  type shown in the traceback. I checked the installed exception inheritance,
+  changed the handler to catch the Interactions API error hierarchy, increased
+  the timeout to 120 seconds, and added a mocked timeout test. The warehouse
+  failure test confirms this path does not validate or delete existing data.
+  The dashboard also parsed every response as JSON, so an unexpected HTML 500
+  appeared as a JSON syntax error; it now checks the response content type
+  before parsing.
+- **The next real sync exposed an enum-contract mismatch.** Gemini's audit
+  report showed `insured` mapped to canonical `Y`, but Rust still rejected
+  `Y` as an unknown `insurance_included` category. Comparing Rust's advertised
+  enum values with its normalizer showed that `Y` and `N` were missing from
+  the accepted aliases. I added both canonical aliases and an end-to-end
+  regression test that maps `insured` to `Y` and passes the result through
+  Rust validation.
 
 ## Verification
 
@@ -73,6 +90,12 @@ explicitly enabled.
   `warehouse_test` database; all four passed.
 - Ran Django system checks and targeted API, simulator, profiling, and
   scheduler tests.
+- After the Gemini timeout fix, ran all seven category-mapping tests,
+  including a mocked SDK timeout and the preservation-of-existing-data check.
+- Rebuilt and reinstalled the Rust extension after the enum fix; all 32
+  discovered tests passed, with four PostgreSQL integration tests skipped
+  because `WAREHOUSE_DSN` was unset. The end-to-end mapping test exercises
+  `insured` → `Y` through the Rust validator.
 - Manually exercised dashboard upload/sync and inspected tenant/type row counts
   and load results with PostgreSQL queries. Those checks caught the RETAIL vs.
   COMMERCIAL mismatch noted above; that mismatch was reported rather than
