@@ -155,7 +155,7 @@ fn process(
     loans: &mut HashSet<String>,
     report: &mut Report,
 ) -> Result<(), Box<dyn Error>> {
-    let is_credit = file == "credit";
+    let is_credit = file == "credit"; // That decides which columns are required and which row-level checks to run.
     let first = {
         use std::io::BufRead;
         let mut line = String::new();
@@ -172,7 +172,7 @@ fn process(
 
     let needed: &[&str] = if is_credit {
         &["loan_account_number", "customer_id", "original_loan_amount",
-          "outstanding_principal_balance", "loan_start_date", "loan_status_code"]
+          "outstanding_principal_balance", "loan_start_date", "loan_status_code"] //Check required columns.
     } else {
         &["loan_account_number", "installment_number", "scheduled_payment_date",
           "installment_amount", "installment_status"]
@@ -182,7 +182,7 @@ fn process(
             report.error(file, 1, name, "required column is missing");
         }
     }
-
+// If any required columns are missing, an error is reported for each missing column.
     let mut writer = csv::Writer::from_path(output)?;
     writer.write_record(&header)?;
     let mut installments: HashSet<u64> = HashSet::new();
@@ -200,23 +200,23 @@ fn process(
         };
         let mut out = Vec::with_capacity(header.len());
         for (name, raw) in header.iter().zip(record.iter()) {
-            match clean(name, raw.trim()) {
+            match clean(name, raw.trim()) { // each cell is called
                 Ok(v) => out.push(v),
                 Err(message) => {
                     report.error(file, row, name, message);
                     out.push(String::new());
                 }
             }
-        }
+        }// Each row is processed and cleaned, errors are reported, and the cleaned values are collected in `out`.
         let get = |name: &str| header.iter().position(|h| h == name).map(|p| out[p].as_str()).unwrap_or("");
         let id = get("loan_account_number");
         if is_credit {
             if !id.is_empty() && !loans.insert(id.to_string()) {
-                report.error(file, row, "loan_account_number", "duplicate loan");
+                report.error(file, row, "loan_account_number", "duplicate loan"); // Each loan_account_number must be unique in the credit file.
             }
             let amount = |n: &str| get(n).parse::<f64>().unwrap_or(0.0);
             if amount("outstanding_principal_balance") > amount("original_loan_amount") {
-                report.warn("balance exceeds original amount");
+                report.warn("balance exceeds original amount"); //send warnings 
             }
             let count = |n: &str| get(n).parse::<u32>().unwrap_or(0);
             if count("total_installment_count")
@@ -224,7 +224,7 @@ fn process(
             {
                 report.warn("installment counts do not add up");
             }
-        } else {
+        } else { // payment_plan file
             if !id.is_empty() && !loans.contains(id) {
                 report.error(file, row, "loan_account_number", "payment has no matching loan");
             }

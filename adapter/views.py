@@ -43,7 +43,7 @@ def _api_keys():
         raise ValueError("Each tenant must have a unique API key")
     return keys
 
-
+# checks the X-API-Key header and attaches the authorized tenant to the request.
 def require_api_key(view):
     @wraps(view)
     def authenticated(request, *args, **kwargs):
@@ -66,7 +66,7 @@ def require_api_key(view):
 
     return authenticated
 
-
+# gets the PostgreSQL connection string from 
 def _warehouse_dsn():
     dsn = os.environ.get("WAREHOUSE_DSN")
     if not dsn:
@@ -79,23 +79,23 @@ def index(request):
         "bank_base_url": os.environ.get("BANK_BASE_URL", BANK_BASE_URL).rstrip("/"),
     })
 
-
+# Allows only RETAIL or COMMERCIAL.
 def _valid_loan_type(value):
     return value in LOAN_TYPES
 
-
+# If a request specifies a tenant, checks that it matches the tenant identified by its API key.
 def _tenant_query_matches(request):
     requested = request.GET.get("tenant_id")
     return requested is None or requested == request.tenant_id
 
-
+#  Reads the bank response in 64 KB chunks and decodes UTF-8 safely across chunk boundaries.
 def _read_more(response, decoder, buffer):
     chunk = response.read(CHUNK_SIZE)
     if not chunk:
         return buffer + decoder.decode(b"", final=True), False
     return buffer + decoder.decode(chunk), True
 
-
+# Parses and yields JSON row objects incrementally, instead of loading the whole response into memory.
 def _iter_bank_rows(response):
     decoder = codecs.getincrementaldecoder("utf-8")("strict")
     buffer = ""
@@ -156,7 +156,7 @@ def _iter_bank_rows(response):
         buffer = buffer[end:]
         first_row = False
 
-
+# Downloads the bank CSV from the given URL, checks for changes using ETag, and writes it to the specified path. Returns the new ETag and a boolean indicating whether the file was updated.
 def _download_bank_csv(url, path, etag=None):
     request = Request(url, headers={"If-None-Match": etag}) if etag else url
     try:
@@ -187,15 +187,15 @@ def _download_bank_csv(url, path, etag=None):
             writer.writerows(rows)
     return current_etag, True
 
-
+# Writes the bank CSV from the given URL to the specified path.
 def _write_bank_csv(url, path):
     _download_bank_csv(url, path)
 
-
+# Builds the bank simulator URL for a tenant, loan type, and file kind.
 def _simulator_url(tenant_id, loan_type, kind):
     return f"{os.environ.get('BANK_BASE_URL', BANK_BASE_URL).rstrip('/')}/bank/{tenant_id}/{loan_type}/{kind}/data"
 
-
+# Reads and validates the JSON body of a request, returning the parsed object or an error response.
 def _json_body(request):
     if request.content_type != "application/json":
         return None, _error("Content-Type must be application/json", 415)
@@ -207,7 +207,7 @@ def _json_body(request):
         return None, _error("Request body must be a JSON object", 400)
     return body, None
 
-
+# Accepts a POST, verifies the API key’s tenant, downloads both bank files, and calls the warehouse loader
 @require_api_key
 @require_POST
 def sync(request):
@@ -238,7 +238,7 @@ def sync(request):
 
     return JsonResponse(report, status=200 if report.get("valid") else 422)
 
-
+# Accepts a GET and returns a page of that tenant’s loan records from PostgreSQL.
 @require_api_key
 @require_GET
 def data(request):
@@ -284,7 +284,7 @@ def data(request):
         "results": results,
     }, encoder=DjangoJSONEncoder)
 
-
+# Accepts a GET and returns profile statistics for the tenant’s loans and payments.
 @require_api_key
 @require_GET
 def profiling(request):

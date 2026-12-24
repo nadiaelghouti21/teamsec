@@ -30,7 +30,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        interval = options["interval"]
+        interval = options["interval"] # validate the interval
         if interval < 1:
             raise CommandError("--interval must be at least one second")
         if _warehouse_dsn() is None:
@@ -52,7 +52,7 @@ class Command(BaseCommand):
         for tenant_id in sorted(TENANTS):
             for loan_type in sorted(LOAN_TYPES):
                 try:
-                    result = sync_if_changed(versions, tenant_id, loan_type)
+                    result = sync_if_changed(versions, tenant_id, loan_type) # checks every tenant and loan type
                 except (HTTPError, URLError, OSError, UnicodeDecodeError, ValueError, csv.Error,
                         psycopg.Error, RuntimeError) as exc:
                     logger.exception(

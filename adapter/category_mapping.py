@@ -13,7 +13,7 @@ from google.genai._interactions_errors import APIError as InteractionAPIError
 from loan_engine import category_values_for_field, normalize_category_value
 
 logger = logging.getLogger(__name__)
-
+# set the constants 
 DEFAULT_GEMINI_MODEL = "gemini-helium"
 MAX_CATEGORY_VALUE_LENGTH = 128
 MAX_UNIQUE_VALUES_PER_FILE = 25
@@ -32,12 +32,12 @@ class CategoryMappingError(Exception):
         self.row = row
         self.field = field
 
-
+# reates and reuses a Gemini client for an API key. keeps up to four Gemini client instances cached, keyed by API key
 @lru_cache(maxsize=4)
 def _client_for(api_key: str) -> genai.Client:
     return genai.Client(api_key=api_key)
 
-
+# Sends one unknown category label and its allowed values to Gemini. It checks the response, rejects invalid or uncertain mappings, and caches valid results.
 def _gemini_map_value(
     field: str,
     value: str,
@@ -170,7 +170,7 @@ def _gemini_map_value(
         )
         return mapped_value
 
-
+# It writes the updated CSV and returns an audit list of mappings
 def map_unknown_categories(
     source: Path,
     destination: Path,
