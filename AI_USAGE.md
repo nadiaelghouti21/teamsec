@@ -96,6 +96,10 @@ explicitly enabled.
   discovered tests passed, with four PostgreSQL integration tests skipped
   because `WAREHOUSE_DSN` was unset. The end-to-end mapping test exercises
   `insured` → `Y` through the Rust validator.
+- After adding the mapping display, used browser automation with mocked
+  successful and rejected sync responses to verify the timestamp, source,
+  canonical value, file, field, and occurrence count are rendered. This did not
+  call Gemini or PostgreSQL.
 - Manually exercised dashboard upload/sync and inspected tenant/type row counts
   and load results with PostgreSQL queries. Those checks caught the RETAIL vs.
   COMMERCIAL mismatch noted above; that mismatch was reported rather than

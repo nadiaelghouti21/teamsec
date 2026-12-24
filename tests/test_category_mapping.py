@@ -49,13 +49,17 @@ class CategoryMappingTests(unittest.TestCase):
                 "credit",
                 2,
             )
-            self.assertEqual(audit, [{
-                "file": "credit",
-                "field": "loan_status_code",
-                "source_value": "servicing",
-                "canonical_value": "A",
-                "occurrences": 2,
-            }])
+            self.assertEqual(
+                {key: value for key, value in audit[0].items() if key != "mapped_at"},
+                {
+                    "file": "credit",
+                    "field": "loan_status_code",
+                    "source_value": "servicing",
+                    "canonical_value": "A",
+                    "occurrences": 2,
+                },
+            )
+            self.assertTrue(audit[0]["mapped_at"].endswith("Z"))
             with destination.open(encoding="utf-8", newline="") as handle:
                 rows = list(csv.DictReader(handle, delimiter=";"))
             self.assertEqual([row["loan_status_code"] for row in rows], ["A", "A", "K"])
@@ -93,6 +97,7 @@ class CategoryMappingTests(unittest.TestCase):
             ))
 
         self.assertEqual(audit[0]["canonical_value"], "Y")
+        self.assertTrue(audit[0]["mapped_at"].endswith("Z"))
         self.assertTrue(report["valid"], report["errors"])
 
     def test_gemini_request_is_stateless_and_enum_constrained(self):
@@ -217,6 +222,7 @@ class CategoryMappingTests(unittest.TestCase):
             "field": "loan_status_code",
             "source_value": "servicing",
             "canonical_value": "A",
+            "mapped_at": "2026-12-24T00:00:00Z",
             "occurrences": 1,
         }]
         invalid_report = {

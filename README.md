@@ -144,9 +144,11 @@ Gemini receives only the unknown category label, its field name, and the
 allowed canonical values; loan rows, customer identifiers, and tenant data are
 not sent. Requests are stateless, successful mappings are cached per process
 and tenant/type/field (up to 512 entries), and each accepted mapping is
-included in the warehouse load-log report. At most 25 distinct values per CSV
-are sent for mapping in one dataset load. Rust validates the rewritten CSV
-again before any replacement. Each mapping request has a 120-second timeout.
+included in the warehouse load-log report with a UTC timestamp. The dashboard
+shows each mapping from the latest sync, including its source value, assigned
+code, timestamp, and occurrence count. At most 25 distinct values per CSV are
+sent for mapping in one dataset load. Rust validates the rewritten CSV again
+before any replacement. Each mapping request has a 120-second timeout.
 
 If the key is missing, Gemini fails, or the result is uncertain or outside the
 enum, the dataset is rejected and the previously loaded snapshot is preserved.

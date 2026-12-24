@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import threading
+from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -201,6 +202,7 @@ def map_unknown_categories(
             if allowed_values:
                 enum_columns.append((index, normalized_field, tuple(allowed_values)))
         resolved_values: dict[tuple[str, str], str] = {}
+        mapped_at_values: dict[tuple[str, str], str] = {}
         gemini_values: set[tuple[str, str]] = set()
 
         for row_number, row in enumerate(reader, start=2):
@@ -232,6 +234,9 @@ def map_unknown_categories(
                             row_number,
                         )
                         gemini_values.add(key)
+                        mapped_at_values[key] = (
+                            datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+                        )
                     resolved_values[key] = canonical
                 row[index] = resolved_values[key]
 
@@ -244,6 +249,7 @@ def map_unknown_categories(
                             "field": field,
                             "source_value": value,
                             "canonical_value": resolved_values[key],
+                            "mapped_at": mapped_at_values[key],
                             "occurrences": 0,
                         },
                     )
