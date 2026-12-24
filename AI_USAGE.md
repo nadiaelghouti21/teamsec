@@ -8,17 +8,15 @@
 - **Copilot in VS Code:** Used to inspect the repository, implement and refine
   Django API, Rust integration, profiling, scheduling, dashboard, tests, and
   documentation, and explain the code and end-to-end flow.
-- **Gemini API:** Integrated as an optional runtime classifier for unknown
-  category labels. It is disabled by default; automated tests mock its client.
-- **Local development tools:** PowerShell, Python `unittest`, Rust/Cargo and
-  maturin, Docker Compose, PostgreSQL `psql`, and the browser dashboard were
-  used to build, test, and inspect the application.
+
 
 Claude and Copilot assisted with design and code. Dataset processing and final
 validation run locally; optional category classification uses Gemini only when
 explicitly enabled.
 
 ## Important prompts and excerpts
+
+These are concise excerpts or summaries, not full verbatim transcripts.
 
 1. “Read the existing code and README before changing anything” and follow the
    stated Django, Python, Rust, PostgreSQL, tenant-isolation, and data-quality
@@ -61,12 +59,27 @@ explicitly enabled.
 - **The API-key UI explanation needed a distinction.** API authentication is
   required by the design, but typing a key into this demo dashboard is a UI
   choice, not a requirement of the API itself. I clarified that the key is not
-  saved by the page and that a production browser app should use a more
-  appropriate server-side/session-based authentication design.
+  saved by the page, that the server reads its expected keys from the
+  `API_KEYS` environment variable rather than `settings.py`, and that a
+  production browser app should use a more appropriate
+  server-side/session-based authentication design.
+- ** initially missed the Gemini bonus's frontend requirement.** The backend
+  returned and stored mapping details, but a successful sync showed only
+  “Sync complete,” so the user couldn't see which values Gemini mapped. also
+  missed that the API returns validation reports with HTTP 422, which the
+  frontend request helper threw before the sync handler could display them.
+  Reviewing the full checklist and tracing the response path exposed this.
+- **I didn't initially call out the simulator's missing authentication.**
+  The adapter's `/api/` endpoints require an API key, but the separate
+  simulator's `/bank/` upload, update, and data endpoints don't. it later
+  identified this as a scope caveat: if “every request” in the checklist
+  includes simulator routes, they need authentication too; CORS alone doesn't
+  provide it.
+
 - **The first real Gemini sync exposed a timeout-handling bug.** The request
   exceeded the configured 30-second timeout, and the handler was catching the
   SDK's `google.genai.errors.APIError`, not the separate Interactions API error
-  type shown in the traceback. I checked the installed exception inheritance,
+  type shown in the traceback.  checked the installed exception inheritance,
   changed the handler to catch the Interactions API error hierarchy, increased
   the timeout to 120 seconds, and added a mocked timeout test. The warehouse
   failure test confirms this path does not validate or delete existing data.
@@ -77,7 +90,7 @@ explicitly enabled.
   report showed `insured` mapped to canonical `Y`, but Rust still rejected
   `Y` as an unknown `insurance_included` category. Comparing Rust's advertised
   enum values with its normalizer showed that `Y` and `N` were missing from
-  the accepted aliases. I added both canonical aliases and an end-to-end
+  the accepted aliases.  added both canonical aliases and an end-to-end
   regression test that maps `insured` to `Y` and passes the result through
   Rust validation.
 
@@ -92,14 +105,18 @@ explicitly enabled.
   scheduler tests.
 - After the Gemini timeout fix, ran all seven category-mapping tests,
   including a mocked SDK timeout and the preservation-of-existing-data check.
-- Rebuilt and reinstalled the Rust extension after the enum fix; all 32
-  discovered tests passed, with four PostgreSQL integration tests skipped
-  because `WAREHOUSE_DSN` was unset. The end-to-end mapping test exercises
-  `insured` → `Y` through the Rust validator.
+- Rebuilt and reinstalled the Rust extension after the enum fix; the
+  32-test suite completed successfully: 28 passed and four PostgreSQL
+  integration tests were skipped because `WAREHOUSE_DSN` was unset. The
+  end-to-end mapping test exercises `insured` → `Y` through the Rust validator.
 - After adding the mapping display, used browser automation with mocked
   successful and rejected sync responses to verify the timestamp, source,
   canonical value, file, field, and occurrence count are rendered. This did not
   call Gemini or PostgreSQL.
+- A 200 MB stress test and a live Gemini-to-PostgreSQL sync after the final
+  changes were not performed. The final browser check used mocked responses,
+  and the PostgreSQL tests were skipped in that run; those limits should not be
+  described as full end-to-end verification.
 - Manually exercised dashboard upload/sync and inspected tenant/type row counts
   and load results with PostgreSQL queries. Those checks caught the RETAIL vs.
   COMMERCIAL mismatch noted above; that mismatch was reported rather than
@@ -112,10 +129,13 @@ explicitly enabled.
 
 - Gemini is optional and disabled by default. It only proposes a mapping for
   unknown values in configured enum fields; Rust remains the final validator.
-- No AI was used to generate or alter the bank CSV files. The deterministic
-  Rust validator still handles dates, amounts, rates, required fields, and
-  relationship checks.
-- No loan/customer CSV contents were provided to Claude or Copilot.
+- No real bank CSVs or customer records were generated or altered with AI.
+  Copilot did help create a small synthetic CSV example for manually testing
+  Gemini; it was separate from the bank sample files. The deterministic Rust
+  validator handles dates, amounts, rates, required fields, and relationship
+  checks.
+- No real loan/customer records were provided to Claude or Copilot. Synthetic
+  example rows and schemas were used in test and demonstration discussions.
 - When enabled, Gemini receives only a single unknown category label plus the
   field and allowed enum options needed to classify it. The free-tier data-use
   policy is disclosed in the README, and Gemini calls are not made by tests.
